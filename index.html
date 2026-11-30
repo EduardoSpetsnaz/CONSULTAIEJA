@@ -87,5 +87,65 @@
   </footer>
 
   <script src="script.js"></script>
-</body>
-</html>
+<script>
+(function () {
+  const form = document.getElementById('consulta-form');
+  const input = document.getElementById('documento');
+  const tabCnpj = document.getElementById('tab-cnpj');
+  const tabCpf = document.getElementById('tab-cpf');
+  if (!form || !input) return;
+
+  let timer = null;
+  let ultimo = '';
+
+  const limpo = (v) => (v || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+  const modoAtual = () => (tabCpf.classList.contains('active') ? 'CPF' : 'CNPJ');
+
+  function dispararBusca() {
+    const v = limpo(input.value);
+    const modo = modoAtual();
+    const tamanho = modo === 'CPF' ? 11 : 14;
+
+    if (v.length !== tamanho) { ultimo = ''; return; }
+    if (v === ultimo) return;          // evita consultar o mesmo documento duas vezes
+    ultimo = v;
+
+    if (form.requestSubmit) form.requestSubmit();
+    else form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+  }
+
+  // Ao digitar: espera 400 ms de pausa e consulta se o tamanho estiver completo
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(dispararBusca, 400);
+  });
+
+  // Ao colar: detecta se é CPF (11 dígitos) ou CNPJ (14) e troca a aba sozinho
+  input.addEventListener('paste', () => {
+    setTimeout(() => {
+      const valor = input.value;
+      const v = limpo(valor);
+      const soNumeros = /^\d+$/.test(v);
+
+      if (v.length === 11 && soNumeros && modoAtual() !== 'CPF') {
+        tabCpf.click();
+      } else if (v.length === 14 && modoAtual() !== 'CNPJ') {
+        tabCnpj.click();
+      }
+
+      // garante que o valor colado continue no campo após a troca de aba
+      setTimeout(() => {
+        if (limpo(input.value) !== v) {
+          input.value = valor;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        ultimo = '';
+        dispararBusca();
+      }, 50);
+    }, 0);
+  });
+
+  // Ao trocar de aba, permite nova consulta
+  [tabCnpj, tabCpf].forEach((t) => t.addEventListener('click', () => { ultimo = ''; }));
+})();
+</script>
