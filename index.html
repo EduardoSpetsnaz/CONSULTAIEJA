@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+ <meta charset="UTF-8" />
+ <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+ <title>Consulta Inscrição Estadual Já | CONSULTAIEJA</title>
+ <meta name="description" content="Consulta de Inscrição Estadual e dados cadastrais no Brasil." />
+ <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+ <header class="site-header">
+ <div class="container header-inner">
+ <div class="brand">
+ <span class="brand-badge" aria-hidden="true">IE</span>
+ <div>
+ <span class="brand-name">Consulta Inscrição Estadual Já</span>
+ <small class="brand-sub">CONSULTAIEJA • Consulta Nacional</small>
+ </div>
+ </div>
+ <nav class="nav-links" aria-label="Navegação principal">
+ <a href="#ferramenta">Consulta IE</a>
+ <a href="#guias">Como Funciona</a>
+ <a href="#aviso">Aviso Fiscal</a>
+ </nav>
+ </div>
+ </header>
+
+ <main class="container main-content">
+ <section class="hero-card">
+ <span class="tag">UTILITÁRIO WEB • ESTÁTICA (GITHUB PAGES)</span>
+ <h1>Consulta de Inscrição Estadual e Dados Cadastrais</h1>
+ <p>Pesquise por CNPJ ou CPF de forma rápida e organizada nas fontes cadastrais integradas.</p>
+ </section>
+
+ <section id="ferramenta" class="panel" aria-label="Formulário de consulta">
+ <div class="tabs" role="tablist" aria-label="Tipo de documento">
+ <button type="button" id="tab-cnpj" class="tab active" role="tab" aria-selected="true" data-kind="CNPJ">CNPJ</button>
+ <button type="button" id="tab-cpf" class="tab" role="tab" aria-selected="false" data-kind="CPF">CPF</button>
+ </div>
+
+ <form id="consulta-form" novalidate>
+ <label class="field-label" id="doc-label" for="documento">Digite o CNPJ</label>
+ <div class="field">
+ <input
+ id="documento"
+ name="documento"
+ type="text"
+ placeholder="00.000.000/0001-00"
+ inputmode="text"
+ autocomplete="off"
+ />
+ <button id="submit-btn" class="primary" type="submit">Pesquisar</button>
+ </div>
+ </form>
+
+ <p class="hint">
+ A consulta é feita automaticamente ao digitar ou colar o documento completo (o botão Pesquisar continua disponível). Esta versão não salva o histórico de documentos consultados.
+ </p>
+
+ <div id="error-box" class="error-box" role="alert" hidden></div>
+ <div id="result-box" class="result" aria-live="polite" hidden></div>
+
+ <div id="aviso" class="alert legal">
+ <b>Importante:</b> a consulta de IE por CPF é aplicável a pessoas físicas que sejam contribuintes estaduais, como determinados produtores rurais, e exige informar a UF da inscrição. Os dados vêm do Cadastro Centralizado de Contribuintes e de outras fontes públicas, por meio da CNPJá. Ausência de resultado não comprova inexistência de inscrição.
+ </div>
+ </section>
+
+ <section id="guias" class="guides-section">
+ <h2>Como usar e publicar</h2>
+ <div class="features">
+ <article class="guide-card">
+ <b>1. Validação instantânea</b>
+ <span>Formata e confere os dígitos verificadores de CPF e CNPJ antes mesmo de enviar a consulta.</span>
+ </article>
+ <article class="guide-card">
+ <b>2. Fontes e transparência</b>
+ <span>Exibe os dados cadastrais, inscrições estaduais encontradas, avisos por UF e data da consulta.</span>
+ </article>
+ </div>
+ </section>
+ </main>
+
+ <footer class="site-footer">
+ <div class="container">
+ Consulta Inscrição Estadual Já • CONSULTAIEJA © <span id="ano-atual"></span> — Confirme sempre as informações fiscais junto à SEFAZ competente.
+ </div>
+ </footer>
+
+ <script src="script.js"></script>
+
+ <!-- ===== Consulta automática + integração CNPJá ===== -->
+ <script>
+ (function () {
+ // ===== CONFIGURAÇÃO =====
+ // Cole aqui a URL do seu Cloudflare Worker (arquivo worker.js).
+ // Vazio = API pública gratuita (só CNPJ, sem Inscrição Estadual).
+ const PROXY_URL = '';
+ // ========================
+
+ const UFS = ['AC','AL','AM','AP','BA','CE','DF','ES','GO','MA','MG','MS','MT','PA','PB','PE','PI','PR','RJ','RN','RO','RR','RS','SC','SP','SE','TO'];
+
+ const form = document.getElementById('consulta-form');
+ const input = document.getElementById('documento');
+ const tabCnpj = document.getElementById('tab-cnpj');
+ const tabCpf = document.getElementById('tab-cpf');
+ const btn = document.getElementById('submit-btn');
+ const errorBox = document.getElementById('error-box');
+ const resultBox = document.getElementById('result-box');
+ if (!form || !input || !resultBox || !tabCnpj || !tabCpf) return;
+
+ // Seletor de UF (aparece só na aba CPF)
+ const ufSel = document.createElement('select');
+ ufSel.id = 'uf-cpf';
+ ufSel.hidden = true;
+ ufSel.setAttribute('aria-label', 'UF da inscrição estadual');
+ ufSel.style.cssText = 'padding:0 .6rem;border-radius:.6rem;font:inherit;';
+ ufSel.innerHTML = '<option value="">UF</option>' + UFS.map((u) => `<option value="${u}">${u}</option>`).join('');
+ input.parentElement.insertBefore(ufSel, input);
+
+ const limpo = (v) => (v || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+ const modoAtual = () => (tabCpf.classList.contains('active') ? 'CPF' : 'CNPJ');
+ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+ // ---------- Validação ----------
+ function cnpjValido(c) {
+ if (!/^[0-9A-Z]{12}[0-9]{2}$/.test(c) || /^(\d)\1{13}$/.test(c)) return false;
+ const val = (ch) => ch.charCodeAt(0) - 48;
+ const dv = (base) => {
+ const pesos = base.length === 12
+ ? [5,4,3,2,9,8,7,6,5,4,3,2] : [6,5,4,3,2,9,8,7,6,5,4,3,2];
+ const soma = base.split('').reduce((a, ch, i) => a + val(ch) * pesos[i], 0);
+ const r = soma % 11;
+ return r < 2 ? 0 : 11 - r;
+ };
+ const d1 = dv(c.slice(0, 12));
+ const d2 = dv(c.slice(0, 12) + d1);
+ return c.slice(12) === `${d1}${d2}`;
+ }
+
+ function cpfValido(c) {
+ if (!/^\d{11}$/.test(c) || /^(\d)\1{10}$/.test(c)) return false;
+ const dv = (n) => {
+ let soma = 0;
+ for (let i = 0; i < n; i++) soma += Number(c[i]) * (n + 1 - i);
+ const r = (soma * 10) % 11;
+ return r === 10 ? 0 : r;
+ };
+ return dv(9) === Number(c[9]) && dv(10) === Number(c[10]);
+ }
+
+ // ---------- Formatação ----------
+ const fmtData = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
+ const fmtCnpj = (c) => c.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, '$1.$2.$3/$4-$5');
+ const fmtCpf = (c) => c.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+
+ function linha(rotulo, valor) {
+ if (valor === undefined || valor === null || valor === '') return '';
+ return `<p><b>${esc(rotulo)}:</b> ${esc(valor)}</p>`;
+ }
+
+ function listaIE(regs) {
+ if (!regs.length) {
+ return '<p>Nenhuma inscrição estadual encontrada. Ausência de resultado não comprova inexistência.</p>';
+ }
+ return '<ul>' + regs.map((r) => {
+ const situacao = r.status?.text || (r.enabled ? 'Habilitada' : 'Não habilitada');
+ const tipo = r.type?.text ? ` (${esc(r.type.text)})` : '';
+ const data = r.statusDate ? ` desde ${esc(fmtData(r.statusDate))}` : '';
+ return `<li><b>${esc(r.state)}</b>: ${esc(r.number)} — ${esc(situacao)}${data}${tipo}</li>`;
+ }).join('') + '</ul>';
+ }
+
+ const rodape = () =>
+ `<p><small>Consulta em ${new Date().toLocaleString('pt-BR')} • Fonte: CNPJá. ` +
+ `Confirme sempre junto à SEFAZ competente.</small></p>`;
+
+ // ---------- Renderização ----------
+ function renderCnpj(d, cnpj, comIE) {
+ const co = d.company || {};
+ const a = d.address || {};
+ const endereco = [
+ [a.street, a.number, a.details].filter(Boolean).join(', '),
+ a.district,
+ [a.city, a.state].filter(Boolean).join('/'),
+ a.zip,
+ ].filter(Boolean).join(' - ');
+ const tels = (d.phones || []).map((p) => `(${p.area}) ${p.number}`).join(' | ');
+ const emails = (d.emails || []).map((e) => e.address).join(' | ');
+ const atv = d.mainActivity ? `${d.mainActivity.id} - ${d.mainActivity.text}` : '';
+ const simples = co.simples ? (co.simples.optant ? 'Optante' : 'Não optante') : '';
+ const mei = co.simei ? (co.simei.optant ? 'Enquadrado' : 'Não enquadrado') : '';
+
+ const ie = comIE
+ ? '<h3>Inscrições Estaduais</h3>' + listaIE(d.registrations || [])
+ : '<p><i>Inscrição Estadual indisponível nesta versão (API pública). Configure o proxy para ativá-la.</i></p>';
+
+ resultBox.innerHTML =
+ `<h3>${esc(co.name || 'Empresa')}</h3>` +
+ linha('CNPJ', fmtCnpj(cnpj)) +
+ linha('Nome fantasia', d.alias) +
+ linha('Situação', d.status?.text) +
+ linha('Motivo da situação', d.reason?.text) +
+ linha('Abertura', fmtData(d.founded)) +
+ linha('Tipo', d.head === true ? 'Matriz' : d.head === false ? 'Filial' : '') +
+ linha('Natureza jurídica', co.nature?.text) +
+ linha('Porte', co.size?.text) +
+ linha('Atividade principal', atv) +
+ linha('Simples Nacional', simples) +
+ linha('MEI', mei) +
+ linha('Endereço', endereco) +
+ linha('Telefones', tels) +
+ linha('E-mails', emails) +
+ ie + rodape();
+ resultBox.hidden = false;
+ }
+
+ function renderCpf(d, cpf, uf) {
+ const regs = d.registrations || d.records || d.items || [];
+ resultBox.innerHTML =
+ `<h3>Inscrições Estaduais — CPF ${esc(fmtCpf(cpf))}</h3>` +
+ linha('UF consultada', uf) +
+ listaIE(regs) +
+ `<details><summary>Dados brutos</summary><pre style="white-space:pre-wrap;overflow:auto">${esc(JSON.stringify(d, null, 2))}</pre></details>` +
+ rodape();
+ resultBox.hidden = false;
+ }
+
+ function erro(msg) {
+ errorBox.textContent = msg;
+ errorBox.hidden = false;
+ resultBox.hidden = true;
+ }
+
+ // ---------- Consulta ----------
+ async function buscar(url) {
+ const resp = await fetch(url);
+ let dados = null;
+ try { dados = await resp.json(); } catch (_) {}
+ if (!resp.ok) {
+ const msgs = {
+ 400: 'Parâmetros inválidos. Confira o documento informado.',
+ 401: 'Chave de API inválida ou ausente no servidor.',
+ 403: 'Origem não autorizada no servidor.',
+ 404: 'Documento não encontrado nas fontes consultadas.',
+ 429: 'Limite de consultas ou créditos esgotados. Tente novamente mais tarde.',
+ 503: 'Fonte temporariamente indisponível. Tente novamente em instantes.',
+ };
+ throw new Error(msgs[resp.status] || (dados && dados.message) || 'Erro ao consultar.');
+ }
+ return dados;
+ }
+
+ let seq = 0;
+
+ form.addEventListener('submit', async (ev) => {
+ ev.preventDefault();
+ ev.stopImmediatePropagation();
+
+ const meu = ++seq;
+ errorBox.hidden = true;
+ const doc = limpo(input.value);
+ const modo = modoAtual();
+
+ if (modo === 'CNPJ') {
+ if (!cnpjValido(doc)) { erro('CNPJ inválido. Confira os dígitos.'); return; }
+ } else {
+ if (!cpfValido(doc)) { erro('CPF inválido. Confira os dígitos.'); return; }
+ if (!ufSel.value) { erro('Selecione a UF da inscrição estadual.'); return; }
+ if (!PROXY_URL) { erro('A consulta por CPF exige a configuração do proxy (PROXY_URL).'); return; }
+ }
+
+ if (btn) { btn.disabled = true; btn.textContent = 'Consultando...'; }
+ try {
+ if (modo === 'CNPJ') {
+ const url = PROXY_URL
+ ? `${PROXY_URL}?taxId=${encodeURIComponent(doc)}`
+ : `https://open.cnpja.com/office/${encodeURIComponent(doc)}`;
+ const dados = await buscar(url);
+ if (meu !== seq) return;
+ renderCnpj(dados, doc, !!PROXY_URL);
+ } else {
+ const url = `${PROXY_URL}?taxId=${encodeURIComponent(doc)}&state=${encodeURIComponent(ufSel.value)}`;
+ const dados = await buscar(url);
+ if (meu !== seq) return;
+ renderCpf(dados, doc, ufSel.value);
+ }
+ } catch (e) {
+ if (meu === seq) erro(e.message || 'Falha na consulta.');
+ } finally {
+ if (btn) { btn.disabled = false; btn.textContent = 'Pesquisar'; }
+ }
+ }, true);
+
+ // ---------- Consulta automática ao digitar/colar ----------
+ let timer = null;
+ let ultimo = '';
+
+ function dispararBusca() {
+ const v = limpo(input.value);
+ const modo = modoAtual();
+ const tamanho = modo === 'CPF' ? 11 : 14;
+ if (v.length !== tamanho) { ultimo = ''; return; }
+ if (modo === 'CPF' && !ufSel.value) return; // espera escolher a UF
+ const chave = `${modo}|${v}|${ufSel.value}`;
+ if (chave === ultimo) return;
+ ultimo = chave;
+ if (form.requestSubmit) form.requestSubmit();
+ else form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+ }
+
+ input.addEventListener('input', () => {
+ clearTimeout(timer);
+ timer = setTimeout(dispararBusca, 400);
+ });
+
+ input.addEventListener('paste', () => {
+ setTimeout(() => {
+ const valor = input.value;
+ const v = limpo(valor);
+ const soNumeros = /^\d+$/.test(v);
+
+ if (v.length === 11 && soNumeros && modoAtual() !== 'CPF') tabCpf.click();
+ else if (v.length === 14 && modoAtual() !== 'CNPJ') tabCnpj.click();
+
+ setTimeout(() => {
+ if (limpo(input.value) !== v) {
+ input.value = valor;
+ input.dispatchEvent(new Event('input', { bubbles: true }));
+ }
+ ultimo = '';
+ dispararBusca();
+ }, 50);
+ }, 0);
+ });
+
+ ufSel.addEventListener('change', () => { ultimo = ''; dispararBusca(); });
+
+ // Ao trocar de aba: mostra/esconde a UF e libera nova consulta
+ [tabCnpj, tabCpf].forEach((t) => t.addEventListener('click', () => {
+ setTimeout(() => {
+ ufSel.hidden = modoAtual() !== 'CPF';
+ ultimo = '';
+ }, 0);
+ }));
+ })();
+ </script>
+</body>
+</html>
