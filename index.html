@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Consulta Inscrição Estadual Já | CONSULTAIEJA</title>
+  <meta name="description" content="Consulta de Inscrição Estadual e dados cadastrais no Brasil." />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">IE</span>
+        <div>
+          <span class="brand-name">Consulta Inscrição Estadual Já</span>
+          <small class="brand-sub">CONSULTAIEJA • Consulta Nacional</small>
+        </div>
+      </div>
+      <nav class="nav-links" aria-label="Navegação principal">
+        <a href="#ferramenta">Consulta IE</a>
+        <a href="#guias">Como Funciona</a>
+        <a href="#aviso">Aviso Fiscal</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <section class="hero-card">
+      <span class="tag">UTILITÁRIO WEB • ESTÁTICA (GITHUB PAGES)</span>
+      <h1>Consulta de Inscrição Estadual e Dados Cadastrais</h1>
+      <p>Pesquise por CNPJ ou CPF de forma rápida e organizada nas fontes cadastrais integradas.</p>
+    </section>
+
+    <section id="ferramenta" class="panel" aria-label="Formulário de consulta">
+      <div class="tabs" role="tablist" aria-label="Tipo de documento">
+        <button type="button" id="tab-cnpj" class="tab active" role="tab" aria-selected="true" data-kind="CNPJ">CNPJ</button>
+        <button type="button" id="tab-cpf" class="tab" role="tab" aria-selected="false" data-kind="CPF">CPF</button>
+      </div>
+
+      <form id="consulta-form" novalidate>
+        <label class="field-label" id="doc-label" for="documento">Digite o CNPJ</label>
+        <div class="field">
+          <input
+            id="documento"
+            name="documento"
+            type="text"
+            placeholder="00.000.000/0001-00"
+            inputmode="text"
+            autocomplete="off"
+          />
+          <button id="submit-btn" class="primary" type="submit">Pesquisar</button>
+        </div>
+      </form>
+
+      <p class="hint">
+        A pesquisa só é enviada quando você clicar em Pesquisar. Esta versão não salva o histórico de documentos consultados.
+      </p>
+
+      <div id="error-box" class="error-box" role="alert" hidden></div>
+      <div id="result-box" class="result" aria-live="polite" hidden></div>
+
+      <div id="aviso" class="alert legal">
+        <b>Importante:</b> a consulta de IE por CPF é aplicável a pessoas físicas que sejam contribuintes estaduais, como determinados produtores rurais. Nesta versão gratuita, a pesquisa automática de CPF ainda não está conectada. A cobertura da integração gratuita de IE por CNPJ é de 26 UFs; o Maranhão não está incluído. Ausência de resultado não comprova inexistência de inscrição.
+      </div>
+    </section>
+
+    <section id="guias" class="guides-section">
+      <h2>Como usar e publicar</h2>
+      <div class="features">
+        <article class="guide-card">
+          <b>1. Validação instantânea</b>
+          <span>Formata e confere os dígitos verificadores de CPF e CNPJ antes mesmo de enviar a consulta.</span>
+        </article>
+        <article class="guide-card">
+          <b>2. Hospedagem no GitHub</b>
+          <span>Funciona como site estático via GitHub Pages usando apenas HTML, CSS e JavaScript.</span>
+        </article>
+        <article class="guide-card">
+          <b>3. Fontes e transparência</b>
+          <span>Exibe os dados cadastrais, inscrições estaduais encontradas, avisos por UF e data da consulta.</span>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      Consulta Inscrição Estadual Já • CONSULTAIEJA © <span id="ano-atual"></span> — Confirme sempre as informações fiscais junto à SEFAZ competente.
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
